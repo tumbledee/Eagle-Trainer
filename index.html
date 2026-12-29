@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Eagle Trainer</title>
+<link rel="stylesheet" href="style.css">
+<script src="js/startup-check.js"></script>
+</head>
+<body>
+  <div id="app">
+  <header>
+    <nav id="modes">
+      <button type="button" data-mode="datasets" title="Back to all datasets">← Datasets</button>
+      <button type="button" data-mode="settings">Settings</button>
+      <button type="button" data-mode="keywords">Keywords</button>
+      <button type="button" data-mode="layouts">Grid Layout</button>
+      <button type="button" data-mode="resource">Resource</button>
+      <button type="button" data-mode="board">Board</button>
+      <button type="button" data-mode="export">Export</button>
+    </nav>
+    <span class="spacer"></span>
+    <span id="datasetName" title="Open dataset"></span>
+    <button type="button" id="reloadDataset" title="Read images and tags from Eagle again">Reload</button>
+    <button type="button" id="undoButton">Undo<kbd>Ctrl+Z</kbd></button>
+  </header>
+
+  <main id="main">
+  <div id="viewPage"></div>
+
+  <div id="setupPage" hidden>
+    <section id="createSection" class="form createForm">
+      <h1 id="createTitle"></h1>
+      <label id="nameRow">Name <input type="text" id="datasetNameInput" placeholder="e.g. Alice"></label>
+      <label id="copyRow">Copy keywords and grids from <select id="copySelect"></select></label>
+      <div id="newPlanFields">
+      <label>Preset <select id="typeSelect"></select></label>
+      <p id="typeDescription" class="muted"></p>
+      <div id="keywordEditors"></div>
+      <p class="muted">Tags are your Eagle tags, separated by commas. Captions are written once training keywords are switched on in Keywords or Export.</p>
+      </div>
+      <div class="toolbar">
+        <button type="button" id="createPlan" class="primary">Create dataset</button>
+        <button type="button" id="cancelCreate">Cancel</button>
+      </div>
+    </section>
+
+  </div>
+
+  <div id="keywordsPage" hidden>
+    <p class="muted">Changes are saved at once. Eagle's tags are only read, never changed.</p>
+    <div id="keywordSections"></div>
+  </div>
+
+  <div id="layoutsPage" hidden>
+    <p class="muted">Rows fill themselves with your primary keywords, columns with variation keywords. Ticked grids appear on the Board.</p>
+    <div class="toolbar">
+      <button type="button" id="addLayout">New grid</button>
+      <button type="button" id="restoreLayouts" class="quiet">Restore missing base grids</button>
+    </div>
+    <div id="layoutList"></div>
+  </div>
+
+  <div id="exportPage" class="form" hidden>
+    <div id="sel">…</div>
+
+    <fieldset>
+      <legend>Source</legend>
+      <label><input type="radio" name="mode" value="items"> Selected images</label>
+      <label><input type="radio" name="mode" value="dataset" id="datasetSource" checked> <span id="datasetSourceName"></span></label>
+      <label><input type="radio" name="mode" value="folders"> Selected folder(s) incl. subfolders</label>
+    </fieldset>
+
+    <fieldset>
+      <legend>Output directory</legend>
+      <div class="row">
+        <input type="text" id="outDir" placeholder="D:\lora\dataset">
+        <button type="button" id="browse">Browse</button>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Caption options</legend>
+      <label>Trigger word (placed first, optional)
+        <input type="text" id="trigger" placeholder="e.g. mychar">
+      </label>
+      <div id="trainingToggles"></div>
+      <label>Tags to exclude (comma-separated, optional)
+        <input type="text" id="exclude" placeholder="e.g. train, review, favorite">
+      </label>
+      <label>Underscores in tags
+        <select id="underscore">
+          <option value="keep">Keep (my_tag)</option>
+          <option value="space">Replace with spaces (my tag)</option>
+        </select>
+      </label>
+      <label>File naming
+        <select id="naming">
+          <option value="idname">name_ID (readable, unique)</option>
+          <option value="id">ID only</option>
+          <option value="name">name only (adds -2, -3 on collision)</option>
+        </select>
+      </label>
+      <label><input type="checkbox" id="onlyImages" checked> Only images (png, jpg, jpeg, webp, bmp, gif)</label>
+      <label><input type="checkbox" id="skipUntagged"> Skip images without tags</label>
+      <label><input type="checkbox" id="overwrite" checked> Overwrite existing files</label>
+    </fieldset>
+
+    <button type="button" id="go" class="primary">Export</button>
+    <progress id="bar" value="0" max="1"></progress>
+    <div id="log"></div>
+  </div>
+
+  </main>
+  <p id="message" role="status"></p>
+  </div>
+  <div id="tagHints" hidden></div>
+  <div id="tagPopup" hidden></div>
+
+  <script src="js/dom.js"></script>
+  <script src="js/keyword-library.js"></script>
+  <script src="js/presets.js"></script>
+  <script src="js/plan.js"></script>
+  <script src="js/plan-upgrade.js"></script>
+  <script src="js/goals.js"></script>
+  <script src="js/matrix.js"></script>
+  <script src="js/size-check.js"></script>
+  <script src="js/tag-check.js"></script>
+  <script src="js/captions.js"></script>
+  <script src="js/fingerprint.js"></script>
+  <script src="js/export-files.js"></script>
+  <script src="js/plan-storage.js"></script>
+  <script src="js/eagle-data.js"></script>
+  <script src="js/tag-hints.js"></script>
+  <script src="js/tag-popup.js"></script>
+  <script src="js/trainer-app.js"></script>
+  <script src="js/view-datasets.js"></script>
+  <script src="js/view-board.js"></script>
+  <script src="js/view-tag-grid.js"></script>
+  <script src="js/view-technical-grid.js"></script>
+  <script src="js/gallery.js"></script>
+  <script src="js/view-sort.js"></script>
+  <script src="js/view-gather.js"></script>
+  <script src="js/view-resource.js"></script>
+  <script src="js/line-drag.js"></script>
+  <script src="js/keyword-editor.js"></script>
+  <script src="js/variation-lists.js"></script>
+  <script src="js/view-folders.js"></script>
+  <script src="js/view-settings.js"></script>
+  <script src="js/view-create.js"></script>
+  <script src="js/view-keywords.js"></script>
+  <script src="js/view-layouts.js"></script>
+  <script src="js/view-export.js"></script>
+  <script src="main.js"></script>
+</body>
+</html>

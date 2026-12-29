@@ -1,0 +1,26 @@
+{
+  "id": "EAGLETRAIN01",
+  "version": "2.11.1",
+  "platform": "all",
+  "arch": "all",
+  "name": "Eagle Trainer",
+  "logo": "/logo.png",
+  "keywords": [
+    "export",
+    "tags",
+    "txt",
+    "lora",
+    "caption",
+    "dataset",
+    "matrix"
+  ],
+  "devTools": true,
+  "main": {
+    "url": "index.html",
+    "width": 1320,
+    "height": 880,
+    "minWidth": 760,
+    "minHeight": 560,
+    "resizable": true
+  }
+}
