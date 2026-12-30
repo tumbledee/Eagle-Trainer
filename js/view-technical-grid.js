@@ -3,6 +3,7 @@
  * images fill them (size-check.js). It shows images that are too small and buckets with few images.
  */
 
+const PICTURES_PER_CELL = 5;
 const SIZE_LEVELS = [
   { id: 'tooSmall', name: 'Too small', hint: 'Enlarged by more than a third, so clearly blurred' },
   { id: 'enlarged', name: 'Slightly small', hint: 'Enlarged a little, usually fine' },

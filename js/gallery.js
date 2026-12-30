@@ -1,42 +1,50 @@
 /*
- * Gallery: the image cards of Resource and Gather images, how they are selected, and the bar
- * with the actions below them. The selection itself is app.selection, a Set of item ids.
+ * Gallery: image cards, how they are selected, and the bar with the actions below them.
+ * Used by Resource and Gather images, and twice at once by the keyword view of the Board.
  *
  * Click adds or removes one image, Shift + click a range, dragging draws a frame that selects
  * (with Ctrl: deselects), and a double click selects only one image.
+ * In the keyword view a click opens the image and dragging a card moves it (image-drag.js). There,
+ * Ctrl + click adds or removes one image, and a frame starts in the space between the cards.
  */
 
 const GALLERY_STEP = 2000;       // Cards shown at first, and added by "Show more"
 const FRAME_START_DISTANCE = 6;  // Pixels the mouse must move before a click becomes a frame
 const SCROLL_EDGE = 40;          // Height of the zone at the edge where a frame scrolls the gallery
 
-const Gallery = {
-  place: '',          // Which gallery is open. Another place starts at the top and with new cards
-  limit: GALLERY_STEP,
-  area: null,         // Element that holds the cards and scrolls
-  bar: null,
-  cards: new Map(),   // item id -> card element, reused so that pictures do not flicker
-  shownIds: [],       // Ids of the cards in their order
-  anchorId: '',       // Image clicked last, where a Shift selection starts
-  scrollTop: 0,
-  revealId: '',       // Card to scroll to after the next drawing
-  frame: null,        // The frame being drawn, see startFrame()
-  ignoresClick: false,
+class ImageGallery {
+  constructor() {
+    this.place = '';          // Which gallery is open. Another place starts at the top and with new cards
+    this.owner = null;        // Holds "selection", "focusedId" and "selectionChanged()": the app, or the keyword view for each side
+    this.limit = GALLERY_STEP;
+    this.area = null;         // Element that holds the cards and scrolls
+    this.bar = null;
+    this.cards = new Map();   // item id -> card element, reused so that pictures do not flicker
+    this.shownIds = [];       // Ids of the cards in their order
+    this.anchorId = '';       // Image clicked last, where a Shift selection starts
+    this.scrollTop = 0;
+    this.revealId = '';       // Card to scroll to after the next drawing
+    this.frame = null;        // The frame being drawn, see startFrame()
+    this.ignoresClick = false;
+  }
 
   /**
    * Prepares the cards.
    * sections: [{ heading, entries: [{ id, item, name, note, warning, title, issues: [{ label, text }] }] }], heading is an element or null
    * emptyText: shown without any image. actions: [{ text, run(itemIds), className }] for the bar.
+   * owner: holds the selection, else the app. openImage(itemId): a click opens the image instead of selecting it.
+   * drag: [{ getTarget(), run(itemIds) }] makes the cards movable to the elements that getTarget() returns.
    * Returns { area, bar } to put on the page.
    */
-  render(app, { place, sections, emptyText, actions }) {
+  render(app, { place, sections, emptyText, actions, owner = app, openImage = null, drag = null }) {
     if (place !== this.place) this.reset(place);
+    Object.assign(this, { owner, openImage, drag });
     if (!this.area) this.createArea(app);
     if (this.area.isConnected) this.scrollTop = this.area.scrollTop; // The scroll event may still be on its way.
     const allEntries = sections.flatMap((section) => section.entries);
     const existingIds = new Set(allEntries.map((entry) => entry.id));
-    for (const itemId of app.selection) if (!existingIds.has(itemId)) app.selection.delete(itemId);
-    if (!app.selection.has(app.focusedId)) app.focusedId = [...app.selection].pop() || '';
+    for (const itemId of this.owner.selection) if (!existingIds.has(itemId)) this.owner.selection.delete(itemId);
+    if (!this.owner.selection.has(this.owner.focusedId)) this.owner.focusedId = [...this.owner.selection].pop() || '';
 
     let room = this.limit;
     const oldIds = this.shownIds;
@@ -62,7 +70,7 @@ const Gallery = {
     this.bar = createNode('div', { className: 'bar actionBar' });
     this.showSelection(app);
     return { area: this.area, bar: this.bar };
-  },
+  }
 
   /** Forgets the cards, for another list of images. */
   reset(place) {
@@ -75,7 +83,7 @@ const Gallery = {
     this.scrollTop = 0;
     if (this.frame) clearInterval(this.frame.timer);
     this.frame = null;
-  },
+  }
 
   /** Creates the scrolling element. It listens for all cards, so a card needs no code of its own. */
   createArea(app) {
@@ -88,14 +96,16 @@ const Gallery = {
     area.addEventListener('pointerdown', (event) => this.prepareFrame(app, event));
     area.addEventListener('click', (event) => {
       const itemId = findCardId(event);
-      if (itemId && !this.ignoresClick && !app.isBusy) this.clickCard(app, itemId, event.shiftKey);
+      if (!itemId || this.ignoresClick || app.isBusy) return;
+      if (this.openImage && !event.shiftKey && !event.ctrlKey && !event.metaKey) this.openImage(itemId);
+      else this.clickCard(app, itemId, event.shiftKey);
     });
     area.addEventListener('dblclick', (event) => {
       const itemId = findCardId(event);
-      if (itemId && !event.shiftKey && !app.isBusy) this.selectOnly(app, itemId);
+      if (itemId && !this.openImage && !event.shiftKey && !app.isBusy) this.selectOnly(app, itemId);
     });
     this.area = area;
-  },
+  }
 
   /** Creates the card of an image, or refreshes the texts of the one that exists. */
   updateCard({ id, item, name, note, warning, title, issues = [] }) {
@@ -114,7 +124,7 @@ const Gallery = {
     card.querySelector('.issues').replaceChildren(...issues.map((issue) => createNode('span', { textContent: issue.label })));
     card.lastChild.textContent = note || '\u00a0'; // A space keeps all cards equally high.
     return card;
-  },
+  }
 
   /** Call after the page was drawn: goes back to the old place, or to the card that should be seen. */
   restoreScroll() {
@@ -123,7 +133,7 @@ const Gallery = {
     const card = this.cards.get(this.revealId);
     if (card && card.isConnected) card.scrollIntoView({ block: 'nearest' });
     this.revealId = '';
-  },
+  }
 
   // ---- Showing the selection ----
 
@@ -131,38 +141,38 @@ const Gallery = {
   showSelection(app) {
     this.markCards(app);
     this.fillBar(app);
-  },
+  }
 
   markCards(app) {
     for (const itemId of this.shownIds) {
       const card = this.cards.get(itemId);
-      const isSelected = app.selection.has(itemId);
+      const isSelected = this.owner.selection.has(itemId);
       card.classList.toggle('selected', isSelected);
-      card.classList.toggle('focused', itemId === app.focusedId);
+      card.classList.toggle('focused', itemId === this.owner.focusedId);
       card.ariaPressed = String(isSelected);
     }
-  },
+  }
 
   /** Fills the bar: number of selected images, selecting all, and the actions of this gallery. */
   fillBar(app) {
-    const count = app.selection.size;
+    const count = this.owner.selection.size;
     this.bar.replaceChildren(
-      createNode('span', { className: 'count', textContent: count ? `${count} selected` : 'Click, Shift + click or drag to select' }),
+      createNode('span', { className: 'count', textContent: count ? `${count} selected` : this.openImage ? 'Ctrl + click or Shift + click to select' : 'Click, Shift + click or drag to select' }),
       createButton(count ? 'Clear selection' : `Select all shown (${this.shownIds.length})`, () => {
-        app.selection = new Set(count ? [] : this.shownIds);
+        this.owner.selection = new Set(count ? [] : this.shownIds);
         this.anchorId = '';
-        app.focusedId = count ? '' : this.shownIds[0];
-        app.selectionChanged();
+        this.owner.focusedId = count ? '' : this.shownIds[0];
+        this.owner.selectionChanged();
       }, { disabled: !count && !this.shownIds.length }),
       createNode('span', { className: 'spacer' }),
-      ...this.actions.map(({ text, run, className = '' }) => createButton(text, () => app.runSafely(() => run([...app.selection])), { className, disabled: !count })));
-  },
+      ...this.actions.map(({ text, run, className = '' }) => createButton(text, () => app.runSafely(() => run([...this.owner.selection])), { className, disabled: !count })));
+  }
 
   // ---- Clicking ----
 
   /** Adds or removes one image. With Shift, everything from the last clicked image to this one gets the new state of this one. */
   clickCard(app, itemId, isRange) {
-    const isSelecting = !app.selection.has(itemId);
+    const isSelecting = !this.owner.selection.has(itemId);
     const anchorIndex = isRange ? this.shownIds.indexOf(this.anchorId) : -1;
     let itemIds = [itemId];
     if (anchorIndex >= 0) {
@@ -170,20 +180,20 @@ const Gallery = {
       itemIds = this.shownIds.slice(from, to + 1);
     }
     for (const id of itemIds) {
-      if (isSelecting) app.selection.add(id);
-      else app.selection.delete(id);
+      if (isSelecting) this.owner.selection.add(id);
+      else this.owner.selection.delete(id);
     }
     this.anchorId = itemId;
-    app.focusedId = isSelecting ? itemId : [...app.selection].pop() || '';
-    app.selectionChanged();
-  },
+    this.owner.focusedId = isSelecting ? itemId : [...this.owner.selection].pop() || '';
+    this.owner.selectionChanged();
+  }
 
   selectOnly(app, itemId) {
-    app.selection = new Set([itemId]);
-    app.focusedId = itemId;
+    this.owner.selection = new Set([itemId]);
+    this.owner.focusedId = itemId;
     this.anchorId = itemId;
-    app.selectionChanged();
-  },
+    this.owner.selectionChanged();
+  }
 
   // ---- Drawing a frame ----
 
@@ -193,6 +203,11 @@ const Gallery = {
     const box = area.getBoundingClientRect();
     const isOnScrollbar = event.clientX - box.left > area.clientWidth;
     if (event.button !== 0 || event.pointerType === 'touch' || isOnScrollbar || app.isBusy || this.frame || event.target.closest('.showMore, .galleryHeading')) return;
+    const card = this.drag && event.target.closest('.find');
+    if (card) {
+      this.prepareDrag(app, event, card.dataset.itemId);
+      return;
+    }
     const start = { x: event.clientX, y: event.clientY };
     const move = (moveEvent) => {
       if (!this.frame && Math.hypot(moveEvent.clientX - start.x, moveEvent.clientY - start.y) < FRAME_START_DISTANCE) return;
@@ -202,7 +217,7 @@ const Gallery = {
     };
     const pressKey = (keyEvent) => {
       if (keyEvent.key !== 'Escape' || !this.frame) return;
-      app.selection = this.frame.before; // Escape takes the frame back.
+      this.owner.selection = this.frame.before; // Escape takes the frame back.
       stop();
     };
     const stop = () => {
@@ -214,7 +229,20 @@ const Gallery = {
     area.addEventListener('pointermove', move);
     for (const name of ['pointerup', 'pointercancel']) window.addEventListener(name, stop);
     document.addEventListener('keydown', pressKey);
-  },
+  }
+
+  /** Gets ready to move a card. If it is selected, all selected images move with it. */
+  prepareDrag(app, event, itemId) {
+    const { selection } = this.owner;
+    const itemIds = selection.has(itemId) ? this.shownIds.filter((id) => selection.has(id)) : [itemId];
+    prepareImageDrag(event, {
+      area: this.area,
+      item: app.items.get(itemId),
+      count: itemIds.length,
+      targets: this.drag.map(({ getTarget, run }) => ({ element: getTarget(), onDrop: () => app.runSafely(() => run(itemIds)) })),
+      onEnd: () => this.ignoreNextClick(),
+    });
+  }
 
   /** Starts a frame. All positions are measured inside the scrolled content, so scrolling does not move them. */
   startFrame(app, downEvent, moveEvent) {
@@ -224,7 +252,7 @@ const Gallery = {
     const node = createNode('div', { className: 'selectFrame' });
     this.frame = {
       node,
-      before: new Set(app.selection),
+      before: new Set(this.owner.selection),
       isRemoving: downEvent.ctrlKey || downEvent.metaKey,
       startX: downEvent.clientX - box.left + area.scrollLeft,
       startY: downEvent.clientY - box.top + area.scrollTop,
@@ -238,7 +266,7 @@ const Gallery = {
       timer: setInterval(() => this.scrollWithFrame(app), 30),
     };
     area.append(node);
-  },
+  }
 
   /** Draws the frame up to the mouse and selects every card it touches. */
   updateFrame(app) {
@@ -254,14 +282,14 @@ const Gallery = {
 
     const touched = frame.cards.filter((card) => card.left < right && card.right > left && card.top < bottom && card.bottom > top).map((card) => card.id);
     // Always starts from the old selection, so cards the frame leaves again get their old state back.
-    app.selection = new Set(frame.before);
+    this.owner.selection = new Set(frame.before);
     for (const itemId of touched) {
-      if (frame.isRemoving) app.selection.delete(itemId);
-      else app.selection.add(itemId);
+      if (frame.isRemoving) this.owner.selection.delete(itemId);
+      else this.owner.selection.add(itemId);
     }
     this.markCards(app);
     this.fillBar(app);
-  },
+  }
 
   /** Scrolls while the mouse is at the upper or lower edge, faster the further out it is. */
   scrollWithFrame(app) {
@@ -274,7 +302,13 @@ const Gallery = {
     if (!distance) return;
     area.scrollTop += Math.sign(distance) * Math.min(40, Math.ceil(Math.abs(distance) / 2));
     this.updateFrame(app);
-  },
+  }
+
+  /** After dragging, the browser still sends a click for the released mouse button. It must not select or open anything. */
+  ignoreNextClick() {
+    this.ignoresClick = true;
+    setTimeout(() => { this.ignoresClick = false; }, 0);
+  }
 
   /** Removes the frame and keeps what it selected. */
   endFrame(app) {
@@ -282,10 +316,11 @@ const Gallery = {
     clearInterval(this.frame.timer);
     this.frame.node.remove();
     this.frame = null;
-    // The browser still sends a click for the released mouse button. It must not change the selection.
-    this.ignoresClick = true;
-    setTimeout(() => { this.ignoresClick = false; }, 0);
-    if (!app.selection.has(app.focusedId)) app.focusedId = [...app.selection].pop() || '';
-    app.selectionChanged();
-  },
-};
+    this.ignoreNextClick();
+    if (!this.owner.selection.has(this.owner.focusedId)) this.owner.focusedId = [...this.owner.selection].pop() || '';
+    this.owner.selectionChanged();
+  }
+}
+
+/** The gallery of Resource and Gather images. Its selection is this.owner.selection. */
+const Gallery = new ImageGallery();

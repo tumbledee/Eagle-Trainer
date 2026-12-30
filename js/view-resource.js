@@ -30,6 +30,7 @@ const ResourceView = {
     this.updateSelection(app);
     return createNode('div', { className: 'workspace' },
       createNode('div', { className: 'bar' },
+        app.returnPlace ? createButton(`← Back to ${app.returnPlace.name}`, () => app.goBack()) : null,
         createButton('Gather images', () => app.openGather(), { title: 'Search your Eagle library and add images' }),
         createNode('span', { className: 'tabGap' }), tabs, this.backButton),
       createNode('div', { className: 'resourceArea' }, area, this.panel), bar);

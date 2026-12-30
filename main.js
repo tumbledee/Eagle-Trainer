@@ -48,6 +48,7 @@ function drawAll() {
   const newArea = byId('viewPage').querySelector('.gridscroll');
   if (newArea) Object.assign(newArea, { scrollLeft: scroll.left, scrollTop: scroll.areaTop });
   if (screen === 'resource') Gallery.restoreScroll();
+  if (screen === 'board' && app.panel) KeywordView.restoreScroll();
 }
 
 /** Draws the text that shows while a dataset loads. */

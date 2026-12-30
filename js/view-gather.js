@@ -1,5 +1,5 @@
 /*
- * Gather view: the only place that searches the library or brings in images. It opens from Resource.
+ * Gather view: the only place that searches the library or brings in images. It opens from Resource and the Board.
  * On the left are the tags of the primary keywords, on the right the tags to include and exclude,
  * the buttons that add images directly, and the search button. Results keep the order Eagle returns.
  */
@@ -14,7 +14,7 @@ const GatherView = {
     const searchPanel = createNode('div', { className: 'searchPanel' });
     searchPanel.append(this.renderKeywordTags(app, searchPanel), this.renderSearchForm(app));
     return createNode('div', { className: 'workspace' },
-      createNode('div', { className: 'bar' }, createButton('← Back to Resource', () => app.openMode('resource')),
+      createNode('div', { className: 'bar' }, createButton(`← Back to ${app.returnPlace ? app.returnPlace.name : 'Resource'}`, () => app.goBack()),
         createNode('span', { className: 'hint', textContent: 'Searches your entire Eagle library. Nothing is moved in Eagle.' })),
       searchPanel,
       this.results);

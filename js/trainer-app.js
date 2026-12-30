@@ -10,6 +10,11 @@ function getSearchTags(keyword) {
   return keyword.anyOf.length ? keyword.anyOf : keyword.allOf.slice(0, 1);
 }
 
+/** The right side of the keyword view first shows everything in Source data and Dataset. */
+function createOtherFilter() {
+  return { source: true, set: true, isOpen: false, unsorted: false, keywordIds: new Set() };
+}
+
 class TrainerApp {
   constructor() {
     this.folders = [];               // [{ folder, depth }]
@@ -28,6 +33,8 @@ class TrainerApp {
     this.isGathering = false;        // Resource shows the search instead of the categories
     this.category = 'source';        // Open category of Resource: source, set or skip
     this.panel = null;               // Open list: { kind: 'cell', rowId, columnId } or { kind: 'folders' }
+    this.returnPlace = null;         // Where a "Back" button leads, see describePlace()
+    this.otherFilter = createOtherFilter(); // Which images the right side of the keyword view shows
     this.selection = new Set();      // Selected images of the open gallery
     this.focusedId = '';             // The one of them that is shown large
     this.checkViewId = '';           // Open check view of the Board: 'tags', 'technical' or '' for the keyword grids
@@ -203,6 +210,8 @@ class TrainerApp {
     this.clearSelection();
     this.category = 'source';
     this.panel = null;
+    this.returnPlace = null;
+    this.otherFilter = createOtherFilter();
     this.lastKeywordIds = null;
     this.checkViewId = '';
     this.tagReportCache = null;
@@ -376,15 +385,19 @@ class TrainerApp {
    * The size can always be checked. Tags are compared within the dataset, so only its images have those findings.
    */
   issuesOf(item) {
-    const issues = [];
-    const { level, bucket, scale } = this.sizeOf(item);
-    if (level === 'tooSmall') issues.push({ label: 'small', text: `Too small: ${item.width} × ${item.height} would be enlarged ${scale.toFixed(1)} times for ${bucket.width} × ${bucket.height}` });
+    const issues = this.sizeIssuesOf(item);
     const status = this.statusOf(item.id);
     if (status === 'set') {
       const found = this.tagReport().issuesByItem.get(item.id) || [];
       if (found.length) issues.push({ label: found[0].kind === 'untagged' ? 'no tags' : 'tags', text: `Tags: ${found.map((issue) => issue.title).join('; ')}` });
     } else if (status === 'source' && !(item.tags || []).length) issues.push({ label: 'no tags', text: 'Tags: No tags at all' });
     return issues;
+  }
+
+  /** Only the size problem of an image, because the tag check takes long after every change of the dataset. */
+  sizeIssuesOf(item) {
+    const { level, bucket, scale } = this.sizeOf(item);
+    return level === 'tooSmall' ? [{ label: 'small', text: `Too small: ${item.width} × ${item.height} would be enlarged ${scale.toFixed(1)} times for ${bucket.width} × ${bucket.height}` }] : [];
   }
 
   ignoreTagIssue(issueId) {
@@ -402,7 +415,7 @@ class TrainerApp {
 
   /** Opens images of the dataset in Resource and selects them. */
   showInResource(itemIds) {
-    this.openMode('resource');
+    this.openFromHere('resource');
     this.category = 'set';
     this.select(itemIds);
     this.say(`${countText(itemIds.length, 'image')} selected.`);
@@ -509,6 +522,7 @@ class TrainerApp {
   /** Opens a screen and closes any open list. Resource starts with its categories. */
   openMode(mode) {
     this.mode = mode;
+    this.returnPlace = null;
     this.isGathering = false;
     this.panel = null;
     this.clearSelection();
@@ -516,6 +530,35 @@ class TrainerApp {
     this.draw();
     byId('main').scrollTop = 0;
     if (mode === 'datasets') this.runSafely(() => this.refreshOverview());
+  }
+
+  /** Notes which screen is open, so that a "Back" button can return to it. */
+  describePlace() {
+    const { mode, category, isGathering, checkViewId, panel } = this;
+    let name = 'Resource';
+    if (mode === 'board') {
+      const checkView = CHECK_VIEWS.find((view) => view.id === checkViewId);
+      name = panel ? this.getPanelName() : checkView ? checkView.name : 'Board';
+    }
+    return { name, mode, category, isGathering, checkViewId, panel, selectedIds: [...this.selection], before: this.returnPlace, opened: null };
+  }
+
+  /** Opens another screen that has a "Back" button to this one. */
+  openFromHere(mode) {
+    const place = this.describePlace();
+    this.openMode(mode);
+    this.returnPlace = place;
+  }
+
+  /** Returns to where the user came from. */
+  goBack() {
+    const place = this.returnPlace;
+    this.openMode(place ? place.mode : 'resource');
+    if (!place) return;
+    const { category, isGathering, checkViewId, panel, selectedIds, before } = place;
+    Object.assign(this, { category, isGathering, checkViewId, panel, returnPlace: before });
+    this.select(selectedIds);
+    this.draw();
   }
 
   /** Runs an action and shows its error. While a long job runs, clicks are ignored. */
@@ -580,9 +623,81 @@ class TrainerApp {
     const isOnEverywhere = selected.every((itemId) => this.keywordsOf(itemId).has(keywordId));
     assignKeyword(this.plan, selected, keywordId, !isOnEverywhere);
     this.classifySome(selected);
-    this.save();
     this.say('');
+    if (isOnEverywhere) this.returnOpenedImage(selected, keywordId);
+    this.save();
     this.draw();
+  }
+
+  /**
+   * An image that was opened from a keyword on the Board goes back to Source data once that keyword was
+   * taken away. If it was opened from a pair of keywords, both must be gone.
+   */
+  returnOpenedImage(itemIds, removedKeywordId) {
+    const opened = this.returnPlace && this.returnPlace.opened;
+    if (!opened || itemIds.length !== 1 || itemIds[0] !== opened.itemId || this.statusOf(opened.itemId) !== 'set') return;
+    if (!opened.keywordIds.includes(removedKeywordId) || opened.keywordIds.some((id) => this.keywordsOf(opened.itemId).has(id))) return;
+    this.setStatus(itemIds, 'source');
+    this.category = 'source'; // Follows the image, so more of its keywords can be changed.
+    this.select(itemIds);
+    this.say(`Moved back to Source data, because it no longer belongs to ${this.returnPlace.name}.`);
+  }
+
+  // ---- Keyword view of the Board ----
+
+  /** The name of the open cell, row or column. */
+  getPanelName() {
+    const matrix = this.matrixOf(this.currentView());
+    const row = matrix.rows.find((entry) => entry.id === this.panel.rowId);
+    const column = matrix.columns.find((entry) => entry.id === this.panel.columnId);
+    return row && column ? this.getCellName(row, column) : (row || column || { name: 'Changed grid' }).name;
+  }
+
+  /** Opens an image where it is, in Source data or Dataset. "keywordIds" are the ones it was opened from, if it has them. */
+  openImage(itemId, keywordIds) {
+    this.openFromHere('resource');
+    this.returnPlace.opened = { itemId, keywordIds };
+    this.category = this.statusOf(itemId) === 'set' ? 'set' : 'source';
+    this.select([itemId]);
+    this.draw();
+  }
+
+  /** Gives images the keywords of the open cell, row or column. Those from Source data are also added to the dataset. */
+  moveIntoKeywords(itemIds, keywordIds, unwantedIds) {
+    this.remember();
+    this.changeKeywords(itemIds, keywordIds, unwantedIds);
+    const addedIds = itemIds.filter((itemId) => this.statusOf(itemId) !== 'set');
+    this.setStatus(addedIds, 'set');
+    this.save();
+    this.say(`${countText(itemIds.length, 'image')} moved to ${this.getPanelName()}.${addedIds.length ? ` ${addedIds.length} of them added to the dataset.` : ''}`);
+    this.draw();
+    this.checkForRejectedCopies(addedIds);
+  }
+
+  /** Takes the keywords of the open cell, row or column away. Images without any keyword left go back to Source data. */
+  takeOutOfKeywords(itemIds, keywordIds) {
+    this.remember();
+    this.changeKeywords(itemIds, [], keywordIds);
+    const returnedIds = itemIds.filter((itemId) => !this.keywordsOf(itemId).size);
+    this.setStatus(returnedIds, 'source');
+    this.save();
+    const stayingCount = itemIds.length - returnedIds.length;
+    const results = [
+      stayingCount ? `${stayingCount} still in the dataset with other keywords` : '',
+      returnedIds.length ? `${returnedIds.length} back in Source data without any keyword` : '',
+    ].filter(Boolean);
+    this.say(`${countText(itemIds.length, 'image')} taken out of ${this.getPanelName()}: ${results.join(', ')}.`);
+    this.draw();
+  }
+
+  /** Adds and removes keywords by hand. What an image already has or lacks stays as it is, so tags keep counting. */
+  changeKeywords(itemIds, wantedIds, unwantedIds) {
+    for (const itemId of itemIds) {
+      const existing = this.keywordsOf(itemId);
+      for (const keywordId of wantedIds) if (!existing.has(keywordId)) assignKeyword(this.plan, [itemId], keywordId, true);
+      for (const keywordId of unwantedIds) if (existing.has(keywordId)) assignKeyword(this.plan, [itemId], keywordId, false);
+    }
+    this.classifySome(itemIds);
   }
 
   /** Gives the selected images the keywords of the last confirmed one, on top of their own. */
@@ -629,7 +744,7 @@ class TrainerApp {
     this.remember();
     this.setStatus(itemIds, 'source');
     this.save();
-    this.openMode('resource');
+    this.openFromHere('resource');
     this.category = 'source';
     this.select(itemIds.slice(0, 1));
     this.say('Change the keywords, then click "Add to dataset" again.');
@@ -742,7 +857,7 @@ class TrainerApp {
 
   /** Opens the search in Resource. */
   openGather() {
-    this.openMode('resource');
+    this.openFromHere('resource');
     this.isGathering = true;
     this.draw();
   }
@@ -807,7 +922,7 @@ class TrainerApp {
 
   // ---- Discarded and trash bin ----
 
-  /** Discarded: stays in Eagle and is only left out of this dataset. */
+  /** Discarded: stays in Eagle, keeps its keywords and is only left out of this dataset. */
   discard(itemIds) {
     if (!itemIds.length) return;
     this.remember();

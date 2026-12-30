@@ -160,13 +160,27 @@ function rateCell(cell, totalGoal, totalCount) {
   if (!goal.count) return { status: 'optional', priority: 0, urgency: '' };
   if (count >= goal.count) {
     // Too much needs both: far over its own goal, and a far larger share than planned.
-    const overGoal = count > goal.count * TOO_MUCH_FACTOR && count - goal.count >= TOO_MUCH_MINIMUM;
+    const overGoal = isFarOver(count, goal.count);
     const overShare = count / totalCount > (goal.count / totalGoal) * TOO_MUCH_FACTOR;
     return { status: overGoal && overShare ? 'tooMuch' : 'good', priority: 0, urgency: '' };
   }
   const priority = ((goal.count - count) / goal.count) * goal.importance;
   const urgency = priority >= 2.5 ? 'first' : priority >= 1 ? 'next' : 'later';
   return { status: count ? 'thin' : 'missing', priority, urgency };
+}
+
+/**
+ * Rates one keyword, a row or column of a grid, by the images it has as a whole.
+ * "goal" is 0 if no number is planned. Then it can be missing, but never too much.
+ */
+function rateKeyword(count, goal) {
+  if (!count) return 'missing';
+  return goal && isFarOver(count, goal) ? 'tooMuch' : 'good';
+}
+
+/** Tells whether there are far more images than planned. */
+function isFarOver(count, goalCount) {
+  return count > goalCount * TOO_MUCH_FACTOR && count - goalCount >= TOO_MUCH_MINIMUM;
 }
 
 /** Lists the cells that need images, most urgent first. */
