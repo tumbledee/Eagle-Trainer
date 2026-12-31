@@ -164,15 +164,15 @@ const KeywordView = {
       for (const id of existing) counts.set(id, (counts.get(id) || 0) + 1);
     }
     /** Makes a button that changes the choice. */
-    const createToggle = (name, count, isOn, change) => createButton([name, count === null ? null : createNode('small', { textContent: count })].filter(Boolean),
-      () => { change(); app.draw(); }, { className: `listtab${isOn ? ' on' : ''}`, ariaPressed: String(isOn) });
+    const createToggle = (name, count, isOn, change, title = '') => createButton([name, count === null ? null : createNode('small', { textContent: count })].filter(Boolean),
+      () => { change(); app.draw(); }, { className: `listtab${isOn ? ' on' : ''}`, ariaPressed: String(isOn), title });
     const toggleKeyword = (id) => { if (!filter.keywordIds.delete(id)) filter.keywordIds.add(id); };
 
     const chosenNames = [filter.unsorted ? 'Unsorted' : '', ...keywords.filter((keyword) => filter.keywordIds.has(keyword.id)).map((keyword) => keyword.name)].filter(Boolean);
     const lines = groups.map((group) => {
       const shown = group.keywords.filter((keyword) => counts.has(keyword.id) || filter.keywordIds.has(keyword.id));
       return shown.length ? createNode('div', { className: 'filterLine' }, createNode('span', { className: 'hint', textContent: group.name }),
-        shown.map((keyword) => createToggle(keyword.name, counts.get(keyword.id) || 0, filter.keywordIds.has(keyword.id), () => toggleKeyword(keyword.id)))) : null;
+        shown.map((keyword) => createToggle(keyword.name, counts.get(keyword.id) || 0, filter.keywordIds.has(keyword.id), () => toggleKeyword(keyword.id), getKeywordHint(keyword)))) : null;
     });
     this.filterLines = createNode('div', { className: 'filterLines', onscroll: (event) => { if (event.target.isConnected) this.filterScroll = event.target.scrollTop; } },
       createNode('div', { className: 'filterLine' },

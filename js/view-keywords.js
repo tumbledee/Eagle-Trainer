@@ -37,6 +37,7 @@ const KeywordsView = {
   draw() {
     const { plan } = app;
     this.variations.draw();
+    const editorNodes = this.createEditors(plan);
     byId('keywordSections').replaceChildren(...SECTIONS.map((section) => {
       const toggle = createCheckbox(SECTION_TEXTS[section.id].toggle, plan.training[section.id], (checked) => {
         plan.training[section.id] = checked;
@@ -49,7 +50,7 @@ const KeywordsView = {
         toggle,
         section.id === 'variation'
           ? [this.createUpdateNotice(plan), this.variations.node]
-          : this.createEditor(findGroup(plan, section.id)));
+          : editorNodes[section.id]);
     }));
     byId('keywordSections').prepend(TagHints.createStatus());
   },
@@ -66,17 +67,20 @@ const KeywordsView = {
       }));
   },
 
-  /** Creates the lines of a list. Every change is saved at once. */
-  createEditor(group) {
-    const editor = new KeywordEditor({
-      keywords: group.keywords,
-      confirmRemove: true,
-      onChange: (removedKeyword) => {
-        group.keywords = editor.keywords;
-        if (removedKeyword) removeKeywordReferences(app.plan, new Set([removedKeyword.id]));
-        app.planChanged();
-      },
-    });
-    return editor.node;
+  /** Creates the lines of the primary and secondary keywords, as { primary, secondary }. Every change is saved at once. */
+  createEditors(plan) {
+    const groups = ['primary', 'secondary'].map((tier) => findGroup(plan, tier));
+    // A keyword may have moved between the lists, so both are stored together. That makes it one step for Undo.
+    const store = (removedKeyword) => {
+      groups.forEach((group, index) => Object.assign(group, { keywords: editors[index].keywords, headings: editors[index].headings }));
+      if (removedKeyword) removeKeywordReferences(plan, new Set([removedKeyword.id]));
+      app.planChanged();
+    };
+    const editors = groups.map((group) => new KeywordEditor({
+      title: group.name, keywords: group.keywords, headings: getHeadings(group), hasHeadings: true, confirmRemove: true, onChange: store,
+      onFold: () => app.save(), // Remembered, but no step for Undo.
+    }));
+    KeywordEditor.link(editors);
+    return { primary: editors[0].node, secondary: editors[1].node };
   },
 };

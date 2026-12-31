@@ -16,6 +16,7 @@ h2 { font-size: 16px; font-weight: 600; margin: 0; }
 .hint, .count { color: var(--dim); font-size: 13px; margin: 0; }
 header, .bar, nav, .tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .bar { margin-bottom: 12px; }
+.headingBar { gap: 5px; }
 
 button, input, select, textarea { font: inherit; color: var(--text); }
 button { background: var(--panel); border: 0; border-radius: 8px; min-height: 38px; padding: 5px 14px; cursor: pointer; }
@@ -33,7 +34,9 @@ kbd { font: 600 13px "Segoe UI", sans-serif; opacity: .75; margin-left: 7px; }
 .dashboard { max-width: 860px; margin: 0 auto; padding: 24px 3px 3px; }
 .dashboard .warning { margin: 0 0 12px; }
 .dashboard h1 { margin: 0; }
-.dataset { display: grid; grid-template-columns: 48px minmax(0, 1fr) 110px 90px; align-items: center; gap: 14px; width: 100%; padding: 8px 14px 8px 8px; margin-bottom: 8px; text-align: left; }
+.dataset { display: grid; grid-template-columns: 48px minmax(0, 1fr) 110px 90px; align-items: center; gap: 14px; flex: 1; padding: 8px 14px 8px 8px; text-align: left; }
+.datasetRow { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.deleteDataset:hover { color: var(--danger); }
 .dataset strong { font-weight: 600; }
 .dataset small { color: var(--dim); font-size: 13px; }
 .dataset small.low { color: #ffb27d; }
@@ -174,6 +177,7 @@ img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .actions { margin-bottom: 8px; }
 .group { margin-bottom: 12px; }
 .group h2 { margin-bottom: 6px; }
+.group h3 { margin: 0 0 4px; font-size: 13px; font-weight: 600; color: var(--dim); }
 .group h2 span { color: var(--dim); font-weight: 400; font-size: 13px; }
 .chips, .actions { display: flex; flex-wrap: wrap; gap: 7px; padding: 2px; }
 .chip { display: flex; align-items: center; gap: 8px; border: 2px solid transparent; padding: 4px 11px; min-height: 44px; text-align: left; line-height: 1.15; }
@@ -222,17 +226,39 @@ input.goal { width: 72px; }
 .newList { margin: 12px 0 0; }
 .unknown { display: block; color: #ffb27d; }
 .form { max-width: 660px; margin: 0 auto; }
-.createForm { max-width: 1040px; }
-.keywordLine { display: grid; grid-template-columns: 26px 1fr 1fr 1.8fr 1.2fr 92px; gap: 8px; margin-bottom: 6px; align-items: start; }
+.createForm { max-width: 1240px; }
+.keywordLine { display: grid; grid-template-columns: 26px 1fr 1fr 1.7fr 1fr 1.6fr 84px; gap: 8px; margin-bottom: 6px; align-items: start; }
 .keywordLine input { width: 100%; }
 .keywordLine small { margin: 2px 0; }
+/* Marks inside a field, so that every line has the same height. */
+.field { position: relative; }
+.fieldMark { position: absolute; top: 9px; right: 7px; width: 20px; height: 20px; border-radius: 50%; font-size: 13px; line-height: 20px; text-align: center; cursor: help; }
+.field:has(.fieldMark:not([hidden])) input { padding-right: 32px; }
+.field.problem input { border-color: #ffb27d; }
+.field.problem .fieldMark { background: #ffb27d; color: #2a1200; font-weight: 700; }
+.addHeading { margin-bottom: 10px; }
+/* A heading is a box around its keywords. It is wider than the list, so that all columns stay in line. */
+.headingGroup { margin: 0 -8px 10px; padding: 6px 8px 2px; border-radius: 8px; background: var(--cell); box-shadow: inset 0 0 0 1px var(--line), inset 4px 0 0 var(--chosen); }
+.headingGroup.noHeading { background: none; box-shadow: inset 0 0 0 1px var(--line); }
+.headingGroup.noHeading .headingLine { color: var(--dim); font-weight: 600; font-size: 13px; padding-left: 4px; }
+.headingLine { display: flex; align-items: center; }
+.headingLine .dragHandle { width: 26px; flex: none; }
+.headingLine input { flex: 1; font-weight: 600; background: none; border-color: transparent; }
+.headingLine input:hover, .headingLine input:focus { border-color: var(--line); }
+.headingLine button:last-child { width: 84px; flex: none; }
+.headingLine .foldArrow { width: 30px; flex: none; padding: 0; font-size: 16px; }
+.folded > :not(.headingLine) { display: none; }
+.emptyHeading { padding: 0 0 8px 34px; }
+/* The keywords of a heading in Resource and Grid Layout. */
+.chipGroup { margin: 0 0 8px; padding: 4px 8px 6px; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--line), inset 4px 0 0 var(--chosen); }
+.dropInto { min-height: 38px; border: 2px dashed #5fb3bc; border-radius: 8px; }
 .keywordLine .dragHandle { padding: 0; background: none; color: var(--dim); font-size: 18px; cursor: grab; touch-action: none; }
 .keywordLine .dragHandle:hover { color: var(--text); }
 .keywordLine .dragHandle:active { cursor: grabbing; }
 .dragged { opacity: .45; }
 /* The bar sits in the space between two lines. */
-.dropBefore { box-shadow: 0 -5px 0 -2px #5fb3bc; }
-.dropAfter { box-shadow: 0 5px 0 -2px #5fb3bc; }
+.keywordLine.dropBefore, .headingGroup.dropBefore { box-shadow: 0 -5px 0 -2px #5fb3bc; }
+.keywordLine.dropAfter { box-shadow: 0 5px 0 -2px #5fb3bc; }
 .alsoNeeded { display: block; color: var(--dim); }
 .alsoNeeded button { min-height: 26px; padding: 2px 8px; }
 .keywordLine button { padding: 5px 8px; }
@@ -314,4 +340,8 @@ button.searchButton:hover { background: #ffa566; }
 @media (max-width: 900px) {
   .boardarea { flex-direction: column; align-items: stretch; }
   .needs { width: auto; }
+  /* Too narrow for a column of its own: the description goes below. */
+  .keywordLine:not(.headingLine) { grid-template-columns: 26px 1fr 1fr 1.5fr 1fr 84px; }
+  .keywordHeads > :last-child { display: none; }
+  .keywordLine:not(.headingLine, .keywordHeads) > :nth-child(6) { grid-area: 2 / 2 / 3 / 6; }
 }

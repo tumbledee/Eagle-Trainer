@@ -1,5 +1,5 @@
 /*
- * Datasets view: the dashboard. Only the list of saved datasets and the two ways to create one.
+ * Datasets view: the dashboard. Only the list of saved datasets, the two ways to create one, and deleting.
  */
 
 const KEYWORDS_LISTED = 6;
@@ -22,12 +22,12 @@ const DatasetsView = {
         : createNode('p', { className: 'hint', textContent: 'No datasets yet.' }));
   },
 
-  /** Draws one line. Without its Eagle folder a dataset cannot be opened, but it stays listed. */
+  /** Draws one line. Without its Eagle folder a dataset cannot be opened, but it stays listed and can be deleted. */
   renderDataset(app, { plan, name, canOpen, note, imageCount, cover }) {
     const type = DATASET_TYPES.find((entry) => entry.id === plan.type);
     const keywords = findGroup(plan, 'primary').keywords.map((keyword) => keyword.name);
     const more = keywords.length - KEYWORDS_LISTED;
-    return createNode('button', {
+    const openButton = createNode('button', {
       type: 'button', className: 'dataset', disabled: !canOpen, data: { folderId: plan.folderId },
       onclick: () => app.runSafely(() => app.openFromOverview(plan.folderId)),
     },
@@ -38,5 +38,7 @@ const DatasetsView = {
       note ? createNode('small', { className: 'low', textContent: note }) : null),
     createNode('small', { textContent: type ? type.name : '' }),
     createNode('small', { className: 'datasetCount', textContent: countText(imageCount, 'image') }));
+    return createNode('div', { className: 'datasetRow' }, openButton,
+      createButton('Delete', () => app.runSafely(() => app.deleteDataset(plan.folderId)), { className: 'quiet deleteDataset', ariaLabel: `Delete the dataset "${name}"` }));
   },
 };

@@ -38,6 +38,7 @@ class TrainerApp {
     this.selection = new Set();      // Selected images of the open gallery
     this.focusedId = '';             // The one of them that is shown large
     this.checkViewId = '';           // Open check view of the Board: 'tags', 'technical' or '' for the keyword grids
+    this.chosenHeadings = {};        // List id -> heading whose keywords the Board shows, '' or missing for all
     this.tagReportCache = null;      // { key, report } of the last tag check
     this.variationListId = '';       // Variation list that is open while sorting
     this.lastKeywordIds = null;
@@ -132,6 +133,36 @@ class TrainerApp {
     await this.openDataset(folderId);
   }
 
+  /**
+   * Asks, then removes a dataset from the list. Only the plan file is touched, nothing in Eagle.
+   * The file is kept as a backup, because a plan can hold hours of sorting.
+   */
+  async deleteDataset(folderId) {
+    const dataset = this.listDatasets().find(({ plan }) => plan.folderId === folderId);
+    if (!dataset) return;
+    const { name, imageCount } = dataset;
+    const answer = await eagle.dialog.showMessageBox({
+      type: 'warning',
+      title: 'Delete dataset?',
+      message: `Delete the dataset "${name}"?`,
+      detail: [
+        `It has ${countText(imageCount, 'image')}. Its keywords, its grids and the sorting of its images are removed from Eagle Trainer.`,
+        'Your images, tags and folders in Eagle stay as they are. Images in the trash bin stay blocked.',
+        'A backup of the dataset file stays in "Documents/Eagle Trainer/Plans".',
+      ].join('\n'),
+      buttons: ['Cancel', 'Delete'],
+      defaultId: 0,
+      cancelId: 0,
+    });
+    if (answer.response !== 1) return;
+    const backupPath = await PlanStorage.archive(folderId);
+    // A dataset that is still open would be saved again with the next change.
+    if (this.plan && this.plan.folderId === folderId) this.closeDataset();
+    this.plans = this.plans.filter((plan) => plan.folderId !== folderId);
+    this.draw();
+    this.say(`"${name}" deleted. Backup: ${pathTools.basename(backupPath)}`);
+  }
+
   // ---- Creating a dataset ----
 
   /** Shows the form for a new dataset. Without a folder, images come from a search or from Eagle's selection. */
@@ -214,6 +245,7 @@ class TrainerApp {
     this.otherFilter = createOtherFilter();
     this.lastKeywordIds = null;
     this.checkViewId = '';
+    this.chosenHeadings = {};
     this.tagReportCache = null;
     this.isGathering = false;
     this.candidates = null;
@@ -802,7 +834,7 @@ class TrainerApp {
 
   /** Takes a variation keyword out of this dataset. It can be switched on again in the Keywords tab. */
   switchOffKeyword(keywordId) {
-    const keyword = this.plan.groups.flatMap((group) => group.keywords).find((entry) => entry.id === keywordId);
+    const keyword = findKeyword(this.plan, keywordId);
     keyword.off = true;
     this.panel = null;
     this.planChanged();

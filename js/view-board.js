@@ -34,10 +34,37 @@ const BoardView = {
         createButton('Edit this grid', () => LayoutsView.open(view), { className: 'quiet' }),
         createNode('span', { className: 'spacer' }),
         createNode('span', { className: 'count', textContent: `${countText(matrix.total, 'image')} in the dataset, ${matrix.missingSlots} still needed here` })),
+      this.renderHeadingChoices(app, view, matrix),
       createNode('div', { className: 'boardarea' }, this.renderGrid(app, view, matrix), this.renderNeeds(app, matrix)));
   },
 
-  /** Draws the grid. The unclassified row and column only appear if they hold images. */
+  /**
+   * Finds the headings to choose from for a list: those with keywords in this grid. "chosen" is the heading
+   * the user picked, or undefined if all keywords are shown.
+   */
+  findHeadings(app, groupId, entries) {
+    const group = findGroup(app.plan, groupId);
+    const shownIds = new Set(entries.map((entry) => entry.id));
+    const headings = getHeadings(group).filter((heading) => group.keywords.some((keyword) => keyword.headingId === heading.id && shownIds.has(keyword.id)));
+    return { group, headings, chosen: headings.find((heading) => heading.id === app.chosenHeadings[groupId]) };
+  },
+
+  /** Draws the headings of the rows and columns as buttons. A click shows only the keywords of that heading. */
+  renderHeadingChoices(app, view, matrix) {
+    const lists = [this.findHeadings(app, view.rows, matrix.rows)];
+    if (view.columns !== view.rows) lists.push(this.findHeadings(app, view.columns, matrix.columns));
+    return lists.filter(({ headings }) => headings.length).map(({ group, headings, chosen }) => {
+      const createChoice = (name, headingId, isOn, title) => createButton(name, () => {
+        app.chosenHeadings[group.id] = headingId;
+        app.draw();
+      }, { className: `listtab${isOn ? ' on' : ''}`, ariaPressed: String(isOn), title });
+      return createNode('div', { className: 'bar headingBar' }, createNode('span', { className: 'hint', textContent: group.name }),
+        createChoice('All', '', !chosen, 'Show all keywords'),
+        headings.map((heading) => createChoice(heading.name, heading.id, heading === chosen, 'Show only these keywords in the grid')));
+    });
+  },
+
+  /** Draws the grid. The unclassified row and column only appear if they hold images and no heading is chosen. */
   renderGrid(app, view, matrix) {
     const emptyGroup = [view.rows, view.columns].map((groupId) => findGroup(app.plan, groupId)).find((group) => !activeKeywords(group).length);
     if (emptyGroup) {
@@ -46,9 +73,14 @@ const BoardView = {
         createNode('p', { className: 'hint', textContent: 'This grid fills itself as soon as there are keywords.' }),
         createButton('Add keywords', () => app.openMode('keywords'), { className: 'primary' }));
     }
-    const isShown = (items) => (entry) => entry.id !== UNCLASSIFIED || items.get(entry.id).length > 0;
-    const rows = matrix.rows.filter(isShown(matrix.rowItems));
-    const columns = matrix.columns.filter(isShown(matrix.columnItems));
+    const listShown = (groupId, entries, items) => {
+      const { group, chosen } = this.findHeadings(app, groupId, entries);
+      if (!chosen) return entries.filter((entry) => entry.id !== UNCLASSIFIED || items.get(entry.id).length > 0);
+      const chosenIds = new Set(group.keywords.filter((keyword) => keyword.headingId === chosen.id).map((keyword) => keyword.id));
+      return entries.filter((entry) => chosenIds.has(entry.id));
+    };
+    const rows = listShown(view.rows, matrix.rows, matrix.rowItems);
+    const columns = listShown(view.columns, matrix.columns, matrix.columnItems);
     const cells = new Map(matrix.cells.map((cell) => [`${cell.row.id}|${cell.column.id}`, cell]));
     const grid = createNode('div', { className: 'grid' }, createNode('span'),
       columns.map((column) => this.renderHead(app, view, matrix, null, column)),
@@ -72,7 +104,7 @@ const BoardView = {
     return createButton([entry.name, createNode('small', { textContent: countNote })], () => {
       app.panel = { kind: 'cell', rowId: row && row.id, columnId: column && column.id };
       app.draw();
-    }, { className: `head ${row ? 'rowhead' : 'columnhead'}${status === 'missing' || status === 'tooMuch' ? ' problem' : ''}`, title: 'Click to see and change its images' });
+    }, { className: `head ${row ? 'rowhead' : 'columnhead'}${status === 'missing' || status === 'tooMuch' ? ' problem' : ''}`, title: getKeywordHint(findKeyword(app.plan, entry.id) || {}, 'Click to see and change its images') });
   },
 
   /**

@@ -10,7 +10,8 @@
  *     ignoredTagIssues: [id]                        findings of the tag grid the user does not want to see
  *     imagesPerKeyword: { primary, secondary }      for automatic goals; missing = fixed goals
  *     training:    { primary, secondary, variation }   true = write these keywords into captions
- *     groups:      [{ id, name, tier, training, keywords: [keyword] }]
+ *     groups:      [{ id, name, tier, training, keywords: [keyword], headings: [{ id, name, isFolded }] }]
+ *                  headings only sort the keywords of a primary or secondary list; missing = none
  *     views:       [{ id, name, shown, rows, columns, hiddenRows, hiddenColumns, badges,
  *                     goal, aloneGoal, keywordGoals, cellGoals }]          the grid layouts
  *     assignments: { itemId: { added: [keywordId], removed: [keywordId] } }   set by hand
@@ -24,7 +25,8 @@
  * The groups are: one list of primary keywords, one of secondary keywords, and one list per
  * variation topic (framing, lighting...), filled from the keyword library.
  *
- * Keyword: { id, name, anyOf, allOf, noneOf, trainingWord, fromLibrary, off, folderId, folderIds }
+ * Keyword: { id, name, anyOf, allOf, noneOf, trainingWord, fromLibrary, off, folderId, folderIds, description, headingId }
+ * description = what the keyword is meant for; missing = the library's text, if there is one.
  * off = not used in this dataset: no row or column, no button for sorting, no caption word.
  * folderId links a keyword to a subfolder: every image in it has the keyword. folderIds also
  * holds the folders inside it.
@@ -32,6 +34,7 @@
  */
 
 const PLAN_VERSION = 3;
+const NO_HEADING_NAME = 'Without heading'; // Title above the keywords that have none, if the list has headings
 const SECTIONS = [
   { id: 'primary', name: 'Primary keywords' },
   { id: 'secondary', name: 'Secondary keywords' },
@@ -66,7 +69,7 @@ function createSubfolderKeyword(folder) {
 }
 
 /** Creates a plan from a dataset type and the user's keywords. "variations" holds changed or own variation lists. */
-function createPlan({ folderId, folderName, noFolder, library, typeId, primaryKeywords, secondaryKeywords, imagesPerKeyword, variations = { groups: [], views: [] } }) {
+function createPlan({ folderId, folderName, noFolder, library, typeId, primaryKeywords, secondaryKeywords, primaryHeadings = [], secondaryHeadings = [], imagesPerKeyword, variations = { groups: [], views: [] } }) {
   const type = DATASET_TYPES.find((entry) => entry.id === typeId);
   const plan = {
     version: PLAN_VERSION,
@@ -80,14 +83,14 @@ function createPlan({ folderId, folderName, noFolder, library, typeId, primaryKe
     imagesPerKeyword: imagesPerKeyword || suggestImagesPerKeyword(type.id),
     training: { primary: false, secondary: false, variation: false },
     groups: [
-      { id: 'primary', name: 'Primary keywords', tier: 'primary', training: true, keywords: primaryKeywords },
-      { id: 'secondary', name: 'Secondary keywords', tier: 'secondary', training: true, keywords: secondaryKeywords },
+      { id: 'primary', name: 'Primary keywords', tier: 'primary', training: true, keywords: primaryKeywords, headings: primaryHeadings },
+      { id: 'secondary', name: 'Secondary keywords', tier: 'secondary', training: true, keywords: secondaryKeywords, headings: secondaryHeadings },
     ],
     views: [],
     assignments: {},
     images: {},
   };
-  plan.groups.push(...variations.groups.filter((group) => group.tier === 'variation' && !sharesKeywords(group, primaryKeywords)));
+  plan.groups.push(...variations.groups.filter((group) => group.tier === 'variation' && !sharesKeywords(group, [...primaryKeywords, ...secondaryKeywords])));
   addMissingVariationLists(plan);
   addMissingBaseLayouts(plan, type.shown);
   plan.views.push(...variations.views);
@@ -113,6 +116,35 @@ function sharesKeywords(group, keywords) {
 /** The keywords of a list that this dataset uses. */
 function activeKeywords(group) {
   return group.keywords.filter((keyword) => !keyword.off);
+}
+
+/** Finds a keyword in any list by its id. */
+function findKeyword(plan, keywordId) {
+  return plan.groups.flatMap((group) => group.keywords).find((keyword) => keyword.id === keywordId);
+}
+
+/** The headings of a list. Older plans have none. */
+function getHeadings(group) {
+  return group.headings || [];
+}
+
+/** Sorts keywords under their headings, as [{ heading, keywords }]. Those without a heading come last, with heading null. */
+function splitByHeading(keywords, headings) {
+  const isKnown = (keyword) => headings.some((heading) => heading.id === keyword.headingId);
+  return [
+    ...headings.map((heading) => ({ heading, keywords: keywords.filter((keyword) => keyword.headingId === heading.id) })),
+    { heading: null, keywords: keywords.filter((keyword) => !isKnown(keyword)) },
+  ];
+}
+
+/** What a keyword is meant for: the user's own text, else the text of the library. */
+function getKeywordDescription(keyword) {
+  return keyword.description !== undefined ? keyword.description : KEYWORD_DESCRIPTIONS[keyword.id] || '';
+}
+
+/** The text that shows when the mouse rests on a keyword: its description, then what a click does. */
+function getKeywordHint(keyword, clickText = '') {
+  return [getKeywordDescription(keyword), clickText].filter(Boolean).join('\n');
 }
 
 /** The tags that every search result must have and must not have. Older plans have none. */

@@ -1,25 +1,34 @@
 /*
- * Line drag: changes the order of a list by dragging a line by its handle.
+ * Line drag: moves a line by dragging its handle, within its list or into another one.
  * A teal bar shows where the line will land. Escape cancels.
+ *
+ * A place to land is a "gap": gap 0 is before the first line, gap 1 before the second, and so on.
  */
 
 const DRAG_EDGE = 50; // Closer to the edge of the page than this, in pixels, the page scrolls
 const DRAG_SCROLL_STEP = 10; // Pixels per frame while scrolling
 
 /**
- * Creates the handle of a line. "list" is the element that holds all lines.
- * onMove(from, to) gets the old and the new position; it only runs if they differ.
- * With the keyboard, the arrow keys move the line by one.
+ * Creates the handle of a line. "source" is the target that holds the line now.
+ * A target is an object with "list", the element that holds the lines, "node", the element around it, and
+ * getLines(), which returns all lines from top to bottom, also hidden ones.
+ * getTargets()               returns all targets the line may go to, from top to bottom, with the source.
+ * countLines(from)           returns how many lines move together: more than one for a heading.
+ * canLand(from, target, gap) tells whether the line may land there.
+ * getMark(from, target, gap) returns { element, isAfter }: where the bar for this place is drawn.
+ * onMove(from, target, gap)  moves it. It only runs if the place is a new one.
+ * showLine(target, line)     unfolds what hides a line, so the keyboard can go on with it.
+ * With the keyboard, the arrow keys move the line to the next place.
  */
-function createDragHandle(list, onMove) {
-  const handle = createNode('button', {
-    type: 'button', className: 'dragHandle', textContent: '⠿', ariaLabel: 'Move this line',
-    title: 'Drag to change the order, or use the arrow keys. The order is also the order in the grids and captions',
-  });
-  const findLine = () => [...list.children].findIndex((line) => line.contains(handle));
+function createDragHandle(source, { title, getTargets, countLines, canLand, getMark, onMove, showLine }) {
+  const handle = createNode('button', { type: 'button', className: 'dragHandle', textContent: '⠿', ariaLabel: 'Move this line', title });
+  const findLine = () => source.getLines().findIndex((line) => line.contains(handle));
+  const listGaps = (target) => Array.from({ length: target.getLines().length + 1 }, (_, gap) => gap).filter((gap) => canLand(findLine(), target, gap));
 
   handle.addEventListener('pointerdown', (event) => {
-    if (event.button === 0) startLineDrag(handle, list, findLine(), event, onMove);
+    if (event.button !== 0) return;
+    const from = findLine();
+    startLineDrag({ handle, source, from, count: countLines(from), targets: getTargets(), listGaps, getMark, onMove }, event);
   });
   handle.addEventListener('keydown', (event) => {
     const step = { ArrowUp: -1, ArrowDown: 1 }[event.key];
@@ -27,34 +36,66 @@ function createDragHandle(list, onMove) {
     event.preventDefault();
     event.stopPropagation();
     const from = findLine();
-    const to = from + step;
-    if (to < 0 || to >= list.children.length) return;
-    onMove(from, to);
+    const count = countLines(from);
+    let target = source;
+    let gap = step < 0 ? listGaps(source).filter((entry) => entry < from).pop() : listGaps(source).find((entry) => entry > from + count);
+    if (gap === undefined) {
+      // At the end of its list, the line goes on to the next list.
+      const targets = getTargets();
+      target = targets[targets.indexOf(source) + step];
+      if (!target) return;
+      gap = step < 0 ? listGaps(target).pop() : listGaps(target)[0];
+    }
+    onMove(from, target, gap);
     // The list is drawn anew, so the handle to keep using is a different one.
-    list.children[to].querySelector('.dragHandle').focus();
+    const newLine = target === source && gap > from ? gap - count : gap;
+    showLine(target, newLine);
+    target.getLines()[newLine].querySelector('.dragHandle').focus();
   });
   return handle;
 }
 
 /** Follows the mouse from pressing the handle until it is released. */
-function startLineDrag(handle, list, from, startEvent, onMove) {
-  const lines = [...list.children];
+function startLineDrag({ handle, source, from, count, targets, listGaps, getMark, onMove }, startEvent) {
   const page = byId('main');
   let mouseY = startEvent.clientY;
-  let gap = from; // The line will land before the line with this number
+  let place = null; // { target, gap } where the line will land, null if it stays
   let frame = null;
 
-  /** Finds the gap nearest to the mouse and marks it. */
+  const clearMarks = () => {
+    for (const { list } of targets) {
+      for (const element of [list, ...list.querySelectorAll('*')]) element.classList.remove('dropInto', 'dropBefore', 'dropAfter');
+    }
+  };
+  /** Finds the list under the mouse, or the nearest one. */
+  const findTarget = () => {
+    const distanceTo = ({ node }) => {
+      const box = node.getBoundingClientRect();
+      return Math.max(box.top - mouseY, mouseY - box.bottom, 0);
+    };
+    return targets.reduce((nearest, target) => (distanceTo(target) < distanceTo(nearest) ? target : nearest));
+  };
+  /** Finds the allowed gap nearest to the mouse and marks it. */
   const showGap = () => {
-    gap = lines.filter((line) => {
-      const box = line.getBoundingClientRect();
-      return mouseY > box.top + box.height / 2;
-    }).length;
-    const staysInPlace = gap === from || gap === from + 1;
-    lines.forEach((line, index) => {
-      line.classList.toggle('dropBefore', !staysInPlace && index === gap);
-      line.classList.toggle('dropAfter', !staysInPlace && gap === lines.length && index === gap - 1);
-    });
+    clearMarks();
+    const target = findTarget();
+    const isEmpty = !target.getLines().length;
+    const heightOf = (gap) => {
+      if (isEmpty) return 0;
+      const { element, isAfter } = getMark(from, target, gap);
+      return element.getBoundingClientRect()[isAfter ? 'bottom' : 'top'];
+    };
+    const distanceTo = (gap) => Math.abs(heightOf(gap) - mouseY);
+    const gap = listGaps(target).reduce((nearest, entry) => (distanceTo(entry) < distanceTo(nearest) ? entry : nearest));
+    const staysInPlace = target === source && gap >= from && gap <= from + count;
+    place = staysInPlace ? null : { target, gap };
+    if (!place) return;
+    if (isEmpty) {
+      target.list.classList.add('dropInto');
+      return;
+    }
+    const { element, isAfter } = getMark(from, target, gap);
+    element.classList.add(isAfter ? 'dropAfter' : 'dropBefore');
   };
   /** Scrolls while the mouse is near the upper or lower edge, for long lists. */
   const scrollAtEdge = () => {
@@ -64,11 +105,12 @@ function startLineDrag(handle, list, from, startEvent, onMove) {
     showGap();
     frame = requestAnimationFrame(scrollAtEdge);
   };
+  const movedLines = source.getLines().slice(from, from + count);
   const follow = (event) => {
     mouseY = event.clientY;
     // Starts with the first movement, so a plain click never scrolls.
     if (frame === null && Math.abs(mouseY - startEvent.clientY) > 3) {
-      lines[from].classList.add('dragged');
+      for (const line of movedLines) line.classList.add('dragged');
       frame = requestAnimationFrame(scrollAtEdge);
     }
   };
@@ -78,16 +120,14 @@ function startLineDrag(handle, list, from, startEvent, onMove) {
     handle.removeEventListener('pointerup', drop);
     handle.removeEventListener('lostpointercapture', stop);
     document.removeEventListener('keydown', cancel, true);
-    for (const line of lines) line.classList.remove('dragged', 'dropBefore', 'dropAfter');
+    for (const line of movedLines) line.classList.remove('dragged');
+    clearMarks();
   };
   const drop = (event) => {
-    const hasMoved = frame !== null;
     mouseY = event.clientY;
-    if (hasMoved) showGap();
+    if (frame !== null) showGap();
     stop();
-    // Taking the line out moves all later lines up by one.
-    const to = gap > from ? gap - 1 : gap;
-    if (hasMoved && to !== from) onMove(from, to);
+    if (place) onMove(from, place.target, place.gap);
   };
   const cancel = (event) => {
     if (event.key !== 'Escape') return;

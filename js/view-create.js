@@ -17,16 +17,17 @@ const CreateView = {
 
   /** Connects the form. Called once when the plugin opens. */
   start() {
-    this.primary = new KeywordEditor({ onChange: () => this.showDependent() });
-    this.secondary = new KeywordEditor();
+    this.primary = new KeywordEditor({ title: 'Primary keywords', hasHeadings: true, onChange: () => this.showDependent() });
+    this.secondary = new KeywordEditor({ title: 'Secondary keywords', hasHeadings: true, onChange: () => this.showDependent() });
+    KeywordEditor.link([this.primary, this.secondary]);
     this.primaryNote = createNode('p', { className: 'muted' });
     const createImageInput = () => createNode('input', { type: 'number', min: 0, max: MOST_IMAGES_PER_KEYWORD, className: 'goal', oninput: () => this.showDependent() });
     this.imageInputs = { primary: createImageInput(), secondary: createImageInput() };
     this.totalNote = createNode('span', { className: 'muted' });
     this.variations = new VariationLists({
       getPlan: () => this.variationPlan,
-      // A list whose keywords are primary keywords already would only repeat them.
-      isHidden: (group) => sharesKeywords(group, this.primary.keywords),
+      // A list whose keywords are primary or secondary keywords already would only repeat them.
+      isHidden: (group) => sharesKeywords(group, [...this.primary.keywords, ...this.secondary.keywords]),
     });
     const createBlock = (title, ...content) => createNode('section', { className: 'section' }, createNode('h2', { textContent: title }), content);
     const createImageLine = (tier, note) => createNode('div', { className: 'toolbar' }, createNode('label', { className: 'inline' }, `Images per ${tier} keyword`, this.imageInputs[tier]), note);
@@ -84,9 +85,9 @@ const CreateView = {
     if (!hasSubfolders) {
       const own = this.primary.keywords.filter((keyword) => this.presetTexts.get(keyword.id) !== JSON.stringify(keyword));
       const filled = (type.primaryLibrary ? copyLibraryGroup(type.primaryLibrary).keywords : [])
-        .filter((keyword) => !own.some((other) => other.id === keyword.id));
+        .filter((keyword) => ![...own, ...this.secondary.keywords].some((other) => other.id === keyword.id));
       this.presetTexts = new Map(filled.map((keyword) => [keyword.id, JSON.stringify(keyword)]));
-      this.primary.setKeywords([...filled, ...own]);
+      this.primary.setKeywords([...filled, ...own], this.primary.headings);
     }
     this.primary.newInputs.name.placeholder = type.primaryExample ? `e.g. ${type.primaryExample}` : '';
     let source = '';
@@ -138,6 +139,8 @@ const CreateView = {
       typeId: byId('typeSelect').value,
       primaryKeywords: this.primary.keywords,
       secondaryKeywords: this.secondary.keywords,
+      primaryHeadings: this.primary.headings,
+      secondaryHeadings: this.secondary.headings,
       imagesPerKeyword: this.readImagesPerKeyword(),
       variations: this.variationPlan,
     });

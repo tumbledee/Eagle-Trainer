@@ -52,13 +52,16 @@ const SortView = {
         this.renderVariations(app, gaps))];
   },
 
-  /** Draws the primary or secondary keywords. */
+  /** Draws the primary or secondary keywords under their headings. */
   renderOwnKeywords(app, tier, gaps) {
     const group = findGroup(app.plan, tier);
     if (!group.keywords.length && tier === 'secondary') return null;
     return createNode('section', { className: 'group' }, createNode('h2', { textContent: group.name }),
       group.keywords.length
-        ? createNode('div', { className: 'chips' }, group.keywords.map((keyword) => this.renderChip(app, keyword, gaps)))
+        ? splitByHeading(group.keywords, getHeadings(group)).filter(({ keywords }) => keywords.length).map(({ heading, keywords }) => {
+          const chips = createNode('div', { className: 'chips' }, keywords.map((keyword) => this.renderChip(app, keyword, gaps)));
+          return getHeadings(group).length ? createNode('div', { className: 'chipGroup' }, createNode('h3', { textContent: heading ? heading.name : NO_HEADING_NAME }), chips) : chips;
+        })
         : createButton('Add primary keywords', () => app.openMode('keywords')));
   },
 
@@ -92,7 +95,7 @@ const SortView = {
     const need = progress ? Math.max(0, progress.goal - progress.count) : countNeed(keyword.id, app.keywordsOf(app.focusedId), gaps);
     return createNode('button', {
       type: 'button', className: `chip${isByHand ? ' on' : isOn ? ' suggested' : ''}`, ariaPressed: String(isOn),
-      title: isOn && !isByHand ? 'Found by a tag or subfolder. It counts already; click to take it away' : '',
+      title: getKeywordHint(keyword, isOn && !isByHand ? 'Found by a tag or subfolder. It counts already; click to take it away' : ''),
       onclick: () => app.toggleKeyword(keyword.id),
     },
     createNode('span', {}, keyword.name, need ? createNode('small', { textContent: `needs ${need}` }) : null));

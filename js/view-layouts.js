@@ -116,27 +116,36 @@ const LayoutsView = {
     return select;
   },
 
-  /** Draws the keywords of both axes as buttons that hide or show them. */
+  /** Draws the keywords of both axes as buttons that hide or show them, below a checkbox for each heading. */
   createChips(view) {
     const createAxisChips = (title, groupId, fields) => {
-      const keywords = activeKeywords(findGroup(app.plan, groupId));
+      const group = findGroup(app.plan, groupId);
+      const keywords = activeKeywords(group);
+      const headings = getHeadings(group);
       const isHidden = (keyword) => view[fields[0]].includes(keyword.id);
-      const toggle = (keyword) => {
-        const hide = !isHidden(keyword);
-        for (const field of fields) {
-          view[field] = view[field].filter((keywordId) => keywordId !== keyword.id);
-          if (hide) view[field].push(keyword.id);
-        }
+      const setHidden = (changed, hide) => {
+        const changedIds = changed.map((keyword) => keyword.id);
+        for (const field of fields) view[field] = [...view[field].filter((keywordId) => !changedIds.includes(keywordId)), ...(hide ? changedIds : [])];
         this.saveChange();
       };
+      const createButtons = (shown) => createNode('div', { className: 'chips' }, shown.map((keyword) => createNode('button', {
+        type: 'button', className: isHidden(keyword) ? 'chip' : 'chip on', textContent: keyword.name, title: getKeywordHint(keyword),
+        ariaPressed: String(!isHidden(keyword)), onclick: () => setHidden([keyword], !isHidden(keyword)),
+      })));
+      /** Draws a heading with a checkbox that switches all its keywords. A dash means that only some are shown. */
+      const createHeading = ({ heading, keywords: ownKeywords }) => {
+        const hiddenCount = ownKeywords.filter(isHidden).length;
+        const checkbox = createCheckbox(heading ? heading.name : NO_HEADING_NAME, hiddenCount === 0, () => setHidden(ownKeywords, hiddenCount === 0));
+        checkbox.firstChild.indeterminate = hiddenCount > 0 && hiddenCount < ownKeywords.length;
+        checkbox.title = 'Show or hide all these keywords in this grid';
+        return createNode('div', { className: 'chipGroup' }, checkbox, createButtons(ownKeywords));
+      };
+      const hint = headings.length ? 'click a keyword to hide or show it, or the box of a heading for all its keywords' : 'click a keyword to hide or show it';
       return [
-        createNode('p', { className: 'muted', textContent: `${title}: click a keyword to hide or show it` }),
-        createNode('div', { className: 'chips' }, keywords.length
-          ? keywords.map((keyword) => createNode('button', {
-            type: 'button', className: isHidden(keyword) ? 'chip' : 'chip on', textContent: keyword.name,
-            ariaPressed: String(!isHidden(keyword)), onclick: () => toggle(keyword),
-          }))
-          : createNode('button', { type: 'button', textContent: 'No keywords yet. Add some', onclick: () => app.openMode('keywords') })),
+        createNode('p', { className: 'muted', textContent: `${title}: ${hint}` }),
+        ...(!keywords.length ? [createButton('No keywords yet. Add some', () => app.openMode('keywords'))]
+          : !headings.length ? [createButtons(keywords)]
+            : splitByHeading(keywords, headings).filter((part) => part.keywords.length).map(createHeading)),
       ];
     };
     // With the same keywords on both axes, one row of buttons changes both.

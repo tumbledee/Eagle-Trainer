@@ -67,7 +67,7 @@ class VariationLists {
       useAll.firstChild.disabled = !group.keywords.length;
       chips.replaceChildren(...(group.keywords.length ? group.keywords.map((keyword) => createNode('button', {
         type: 'button', className: keyword.off ? 'chip' : 'chip on', textContent: keyword.name, ariaPressed: String(!keyword.off),
-        title: keyword.off ? 'Not used in this dataset. Click to use it' : 'Click if this dataset does not need it',
+        title: getKeywordHint(keyword, keyword.off ? 'Not used in this dataset. Click to use it' : 'Click if this dataset does not need it'),
         onclick: () => {
           this.setOff(keyword, !keyword.off);
           this.onChange();
