@@ -1,0 +1,28 @@
+# Operating system
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# Editors and tools
+.vscode/
+.idea/
+.claude/
+*.swp
+*~
+
+# Dependencies and logs (the plugin needs none at the moment)
+node_modules/
+*.log
+
+# Packaged plugin, built from these files
+*.eagleplugin
+*.zip
+
+# Local copies and dataset files copied in for testing
+*.bak
+*.backup
+*.new
+*_backup_*/
+
+# Secrets
+.env
